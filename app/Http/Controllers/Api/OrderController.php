@@ -147,24 +147,43 @@ class OrderController extends Controller
     {
         $validated = $request->validate([
             'status' => 'required|in:Menunggu Pembayaran,Diproses,Siap Diambil,Selesai,Dibatalkan',
-            'verification_code' => 'nullable|string|size:6',
+            'payment_method' => 'nullable|string|max:50',
         ]);
 
-        if ($validated['status'] === 'Selesai' && $request->user()->role !== 'admin') {
-            if (($validated['verification_code'] ?? null) !== $order->verification_code) {
-                return response()->json([
-                    'message' => 'Kode verifikasi 6 digit tidak valid',
-                ], 422);
-            }
+        if (in_array($order->status, ['Selesai', 'Dibatalkan'])) {
+            return response()->json([
+                'message' => 'Pesanan sudah ' . strtolower($order->status),
+            ], 422);
         }
 
-        $order->update([
-            'status' => $validated['status'],
-        ]);
+        DB::transaction(function () use ($order, $validated) {
+            $data = ['status' => $validated['status']];
+
+            // Penjual menerima pembayaran di kantin saat pesanan diambil
+            if ($validated['status'] === 'Selesai') {
+                $data['paid_at'] = now();
+                if (!empty($validated['payment_method'])) {
+                    $data['payment_method'] = $validated['payment_method'];
+                }
+            }
+
+            // Kalau dibatalkan, stok dikembalikan
+            if ($validated['status'] === 'Dibatalkan') {
+                foreach ($order->items as $item) {
+                    $menu = Menu::find($item->menu_id);
+                    if ($menu) {
+                        $menu->increment('stock', $item->quantity);
+                        $menu->update(['is_available' => true]);
+                    }
+                }
+            }
+
+            $order->update($data);
+        });
 
         return response()->json([
             'message' => 'Status pesanan diperbarui',
-            'order' => $order->load('items.menu'),
+            'order' => $order->fresh()->load('items.menu'),
         ]);
     }
 }
