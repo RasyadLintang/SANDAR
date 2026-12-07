@@ -14,7 +14,7 @@ class AuthController extends Controller
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'email' => 'required|email|unique:users,email',
-            'password' => 'required|string|min:6',
+            'password' => 'required|string|min:8',
             'role' => 'nullable|in:buyer,seller,admin',
         ]);
 
@@ -22,9 +22,15 @@ class AuthController extends Controller
             'name' => $validated['name'],
             'email' => $validated['email'],
             'password' => $validated['password'],
-            'role' => $validated['role'] ?? 'buyer',
+            'role' => 'buyer',
         ]);
 
+        if (!$user->is_active) {
+            return response()->json([
+                'message' => 'Akun Anda dinonaktifkan. Hubungi admin kantin.',
+            ], 403);
+        }
+        
         $token = $user->createToken('sandar_auth_token')->plainTextToken;
 
         return response()->json([

@@ -13,6 +13,7 @@ class Menu extends Model
         'stock',
         'is_available',
         'image_url',
+        'prep_minutes',
     ];
 
     protected $casts = [

@@ -7,16 +7,22 @@ use App\Models\Addon;
 use App\Models\Menu;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Services\OrderService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class OrderController extends Controller
 {
+    public function __construct(private OrderService $orders)
+    {
+    }
+
+    /** KF-03, KF-05: buat pre-order. Stok tidak cukup -> 409 Conflict. */
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'pickup_time' => 'required|string|max:50',
-            'payment_method' => 'required|string|max:50',
+            'pickup_time' => 'required|date_format:H:i',
+            'payment_method' => 'required|in:' . implode(',', Order::METODE_BAYAR),
             'items' => 'required|array|min:1',
             'items.*.menu_id' => 'required|exists:menus,id',
             'items.*.quantity' => 'required|integer|min:1',
@@ -33,7 +39,7 @@ class OrderController extends Controller
                     $menu = Menu::lockForUpdate()->findOrFail($item['menu_id']);
 
                     if (!$menu->is_available || $menu->stock < $item['quantity']) {
-                        throw new \Exception("Stok menu '{$menu->name}' tidak mencukupi.");
+                        throw new \DomainException("Stok menu '{$menu->name}' tidak mencukupi.");
                     }
 
                     $addonIds = $item['addon_ids'] ?? [];
@@ -41,8 +47,7 @@ class OrderController extends Controller
                         ? Addon::whereIn('id', $addonIds)->where('is_available', true)->get()
                         : collect();
 
-                    $addonsPrice = $addons->sum('price');
-                    $unitPrice = $menu->price + $addonsPrice;
+                    $unitPrice = $menu->price + $addons->sum('price');
                     $totalPrice += $unitPrice * $item['quantity'];
 
                     $menu->decrement('stock', $item['quantity']);
@@ -62,15 +67,12 @@ class OrderController extends Controller
                     ];
                 }
 
-                $todayCount = Order::whereDate('created_at', today())->count() + 1;
-                $queueNumber = 'SDR-' . str_pad((string) $todayCount, 3, '0', STR_PAD_LEFT);
-
+                // Nomor antrean baru diberikan setelah pembayaran lunas (lihat OrderService::markPaid)
                 $order = Order::create([
                     'user_id' => $request->user()->id,
-                    'queue_number' => $queueNumber,
                     'pickup_time' => $validated['pickup_time'],
                     'total_price' => $totalPrice,
-                    'status' => 'Menunggu Pembayaran',
+                    'status' => Order::MENUNGGU,
                     'payment_method' => $validated['payment_method'],
                 ]);
 
@@ -81,90 +83,186 @@ class OrderController extends Controller
 
                 return $order->load('items.menu');
             });
-
-            return response()->json([
-                'message' => 'Pesanan berhasil dibuat',
-                'order' => $order,
-            ], 201);
-        } catch (\Exception $e) {
-            return response()->json([
-                'message' => $e->getMessage(),
-            ], 422);
+        } catch (\DomainException $e) {
+            return response()->json(['message' => $e->getMessage()], 409);
         }
+
+        return response()->json([
+            'message' => 'Pesanan berhasil dibuat. Silakan selesaikan pembayaran.',
+            'order' => $order,
+        ], 201);
     }
 
-    public function pay(Request $request, Order $order)
+    /** KF-04: buat transaksi ke payment gateway, kembalikan instruksi bayar. */
+    public function payment(Request $request, Order $order)
     {
         if ($order->user_id !== $request->user()->id) {
             return response()->json(['message' => 'Pesanan tidak ditemukan'], 404);
         }
 
-        if ($order->status !== 'Menunggu Pembayaran') {
+        if ($order->status !== Order::MENUNGGU) {
             return response()->json(['message' => 'Pesanan sudah dibayar atau dibatalkan'], 422);
         }
 
-        $verificationCode = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+        $batas = $order->created_at->copy()->addMinutes(config('sandar.payment_timeout_minutes'));
+        if ($batas->isPast()) {
+            $this->orders->cancel($order, 'Batas waktu pembayaran habis.');
 
-        $order->update([
-            'status' => 'Diproses',
-            'paid_at' => now(),
-            'verification_code' => $verificationCode,
-        ]);
+            return response()->json(['message' => 'Batas waktu pembayaran sudah habis, pesanan dibatalkan'], 422);
+        }
+
+        if (!$order->payment_reference) {
+            $order->update(['payment_reference' => 'PAY-' . $order->id . '-' . strtoupper(bin2hex(random_bytes(4)))]);
+        }
 
         return response()->json([
-            'message' => 'Simulasi pembayaran berhasil',
-            'order' => $order->load('items.menu'),
+            'message' => 'Transaksi pembayaran dibuat',
+            'payment' => [
+                'reference' => $order->payment_reference,
+                'method' => $order->payment_method,
+                'amount' => $order->total_price,
+                'expires_at' => $batas->toIso8601String(),
+                // Di produksi ini diisi oleh payment gateway (string QRIS / nomor VA / deep link e-wallet)
+                'instruction' => $order->payment_method === 'QRIS'
+                    ? 'Scan QRIS dengan aplikasi e-wallet atau mobile banking kamu.'
+                    : 'Selesaikan pembayaran lewat ' . $order->payment_method . '.',
+                'simulation' => (bool) config('sandar.payment_simulation'),
+            ],
         ]);
     }
 
+    /** Hanya untuk demo: meniru payment gateway yang membayar lalu memanggil webhook. */
+    public function simulatePayment(Request $request, Order $order)
+    {
+        if (!config('sandar.payment_simulation')) {
+            return response()->json(['message' => 'Simulasi pembayaran dimatikan'], 403);
+        }
+
+        if ($order->user_id !== $request->user()->id) {
+            return response()->json(['message' => 'Pesanan tidak ditemukan'], 404);
+        }
+
+        if (!$order->payment_reference) {
+            return response()->json(['message' => 'Buat transaksi pembayaran dulu'], 422);
+        }
+
+        $this->orders->markPaid($order);
+
+        return response()->json([
+            'message' => 'Pembayaran berhasil',
+            'order' => $order->fresh()->load('items.menu'),
+        ]);
+    }
+
+    /** KF-04: endpoint yang dipanggil payment gateway. Idempoten. */
+    public function webhook(Request $request)
+    {
+        $token = (string) config('sandar.webhook_token');
+        if ($token === '' || !hash_equals($token, (string) $request->header('X-Callback-Token'))) {
+            return response()->json(['message' => 'Token callback tidak valid'], 401);
+        }
+
+        $validated = $request->validate([
+            'reference' => 'required|string',
+            'status' => 'required|in:PAID,FAILED,EXPIRED',
+        ]);
+
+        $order = Order::where('payment_reference', $validated['reference'])->first();
+        if (!$order) {
+            return response()->json(['message' => 'Transaksi tidak ditemukan'], 404);
+        }
+
+        if ($validated['status'] === 'PAID') {
+            $baru = $this->orders->markPaid($order);
+
+            return response()->json([
+                'message' => $baru ? 'Pembayaran diproses' : 'Webhook duplikat diabaikan',
+            ]);
+        }
+
+        if ($order->status === Order::MENUNGGU) {
+            $this->orders->cancel($order, 'Pembayaran gagal atau kedaluwarsa.');
+        }
+
+        return response()->json(['message' => 'Status pembayaran dicatat']);
+    }
+
+    /** KF-07 (sisi pembeli): status & riwayat pesanan. */
     public function myOrders(Request $request)
     {
+        $this->orders->sweepExpired();
+
         $orders = Order::with('items.menu')
             ->where('user_id', $request->user()->id)
             ->latest()
             ->get();
 
-        return response()->json([
-            'orders' => $orders,
-        ]);
+        return response()->json(['orders' => $orders]);
     }
 
+/** KF-07: dashboard pesanan terbayar, urut nomor antrean (yang lebih dulu bayar di atas). */
     public function sellerOrders(Request $request)
     {
-        $query = Order::with(['items.menu', 'user:id,name'])->latest();
+        $this->orders->sweepExpired();
+
+        $query = Order::with(['items.menu', 'user:id,name'])
+            ->whereIn('status', Order::AKTIF)
+            ->orderBy('paid_at')
+            ->orderBy('id');
 
         if ($request->user()->role === 'seller') {
-            $sellerId = $request->user()->id;
-            $query->whereHas('items.menu', fn ($q) => $q->where('seller_id', $sellerId));
+            $query->whereHas('items.menu', fn ($q) => $q->where('seller_id', $request->user()->id));
         }
 
-        return response()->json([
-            'orders' => $query->get(),
-        ]);
+        return response()->json(['orders' => $query->get()]);
     }
 
+    /** KF-07, KF-08, KF-09: ubah status. 403 bukan penjual, 404 tidak ada, 422 urutan salah. */
     public function updateStatus(Request $request, Order $order)
     {
         $validated = $request->validate([
-            'status' => 'required|in:Menunggu Pembayaran,Diproses,Siap Diambil,Selesai,Dibatalkan',
+            'status' => 'required|in:' . implode(',', [
+                Order::DITERIMA, Order::DIPROSES, Order::SIAP, Order::DIAMBIL, Order::DIBATALKAN,
+            ]),
             'verification_code' => 'nullable|string|size:6',
         ]);
 
-        if ($validated['status'] === 'Selesai' && $request->user()->role !== 'admin') {
-            if (($validated['verification_code'] ?? null) !== $order->verification_code) {
-                return response()->json([
-                    'message' => 'Kode verifikasi 6 digit tidak valid',
-                ], 422);
+        $user = $request->user();
+
+        if ($user->role === 'seller') {
+            $milikSaya = $order->items()->whereHas('menu', fn ($q) => $q->where('seller_id', $user->id))->exists();
+            if (!$milikSaya) {
+                return response()->json(['message' => 'Pesanan ini bukan milik kantin Anda'], 403);
             }
         }
 
-        $order->update([
-            'status' => $validated['status'],
-        ]);
+        $baru = $validated['status'];
+        $boleh = Order::TRANSISI[$order->status] ?? [];
+
+        if (!in_array($baru, $boleh, true)) {
+            return response()->json([
+                'message' => "Status tidak bisa diubah dari '{$order->status}' ke '{$baru}'",
+            ], 422);
+        }
+
+        if ($baru === Order::DIAMBIL && $user->role !== 'admin'
+            && ($validated['verification_code'] ?? null) !== $order->verification_code) {
+            return response()->json(['message' => 'Kode verifikasi 6 digit tidak valid'], 422);
+        }
+
+        if ($baru === Order::DIBATALKAN) {
+            $this->orders->cancel($order, 'Pesanan dibatalkan oleh penjual.');
+        } else {
+            $order->update(['status' => $baru]);
+
+            if ($baru === Order::SIAP) {
+                $this->orders->notify($order, 'Pesanan siap diambil', "Pesanan {$order->queue_number} sudah siap diambil.");
+            }
+        }
 
         return response()->json([
             'message' => 'Status pesanan diperbarui',
-            'order' => $order->load('items.menu'),
+            'order' => $order->fresh()->load('items.menu'),
         ]);
     }
 }

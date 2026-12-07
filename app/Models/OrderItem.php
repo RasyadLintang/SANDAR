@@ -4,22 +4,53 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 
-class OrderItem extends Model
+class Order extends Model
 {
+    // Alur status sesuai PDF: Menunggu Pembayaran -> Dibayar -> Diterima -> Diproses -> Siap Diambil -> Diambil
+    public const MENUNGGU = 'Menunggu Pembayaran';
+    public const DIBAYAR = 'Dibayar';
+    public const DITERIMA = 'Diterima';
+    public const DIPROSES = 'Diproses';
+    public const SIAP = 'Siap Diambil';
+    public const DIAMBIL = 'Diambil';
+    public const DIBATALKAN = 'Dibatalkan';
+
+    /** Status yang tampil di dashboard penjual (sudah dibayar & masih berjalan) */
+    public const AKTIF = [self::DIBAYAR, self::DITERIMA, self::DIPROSES, self::SIAP];
+
+    /** Perpindahan status yang boleh dilakukan penjual */
+    public const TRANSISI = [
+        self::DIBAYAR => [self::DITERIMA, self::DIBATALKAN],
+        self::DITERIMA => [self::DIPROSES, self::DIBATALKAN],
+        self::DIPROSES => [self::SIAP, self::DIBATALKAN],
+        self::SIAP => [self::DIAMBIL, self::DIBATALKAN],
+    ];
+
+    public const METODE_BAYAR = ['QRIS', 'E-Wallet', 'Mobile Banking'];
+
     protected $fillable = [
-        'order_id',
-        'menu_id',
-        'quantity',
-        'price',
-        'addons',
+        'user_id',
+        'queue_number',
+        'pickup_time',
+        'total_price',
+        'status',
+        'payment_method',
+        'payment_reference',
+        'paid_at',
+        'verification_code',
     ];
 
     protected $casts = [
-        'addons' => 'array',
+        'paid_at' => 'datetime',
     ];
 
-    public function menu()
+    public function items()
     {
-        return $this->belongsTo(Menu::class);
+        return $this->hasMany(OrderItem::class);
+    }
+
+    public function user()
+    {
+        return $this->belongsTo(User::class);
     }
 }

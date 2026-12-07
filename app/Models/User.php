@@ -15,6 +15,7 @@ class User extends Authenticatable
         'email',
         'password',
         'role', // 'buyer', 'seller', 'admin'
+        'is_active',
     ];
 
     protected $hidden = [
@@ -22,10 +23,16 @@ class User extends Authenticatable
         'remember_token',
     ];
 
+    public function menus()
+    {
+        return $this->hasMany(Menu::class, 'seller_id');
+    }
+
     protected function casts(): array
     {
         return [
             'password' => 'hashed',
+            'is_active' => 'boolean',
         ];
     }
 }
