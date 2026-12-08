@@ -30,6 +30,14 @@ class OrderController extends Controller
             'items.*.addon_ids.*' => 'integer|exists:addons,id',
         ]);
 
+        // Satu pesanan hanya boleh berisi menu dari satu kantin (kayak GrabFood)
+        $idKantin = Menu::whereIn('id', collect($validated['items'])->pluck('menu_id'))->pluck('seller_id')->unique();
+        if ($idKantin->count() > 1) {
+            return response()->json([
+                'message' => 'Satu pesanan hanya untuk satu kantin. Pisahkan pesanan per kantin.',
+            ], 422);
+        }
+
         try {
             $order = DB::transaction(function () use ($request, $validated) {
                 $totalPrice = 0;
