@@ -195,6 +195,26 @@ class OrderController extends Controller
         return response()->json(['message' => 'Status pembayaran dicatat']);
     }
 
+    /** Penjual mengonfirmasi pembayaran: status Dibayar + nomor antrean + kode verifikasi. */
+    public function confirmPayment(Request $request, Order $order)
+    {
+        $user = $request->user();
+
+        $milikSaya = $order->items()->whereHas('menu', fn ($q) => $q->where('seller_id', $user->id))->exists();
+        if (!$milikSaya) {
+            return response()->json(['message' => 'Pesanan ini bukan milik kantin Anda'], 403);
+        }
+
+        if (!$this->orders->markPaid($order)) {
+            return response()->json(['message' => 'Pesanan sudah dibayar atau dibatalkan'], 422);
+        }
+
+        return response()->json([
+            'message' => 'Pembayaran dikonfirmasi',
+            'order' => $order->fresh()->load('items.menu'),
+        ]);
+    }
+
     /** KF-07 (sisi pembeli): status & riwayat pesanan. */
     public function myOrders(Request $request)
     {

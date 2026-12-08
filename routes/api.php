@@ -26,7 +26,7 @@ Route::prefix('v1')->group(function () {
         Route::post('/notifications/read', [NotificationController::class, 'markRead']);
 
         // Buyer & Admin
-        Route::middleware('role:buyer,admin')->group(function () {
+        Route::middleware('role:buyer')->group(function () {
             Route::post('/orders', [OrderController::class, 'store']);
             Route::post('/orders/{order}/payment', [OrderController::class, 'payment']);
             Route::post('/orders/{order}/simulate-payment', [OrderController::class, 'simulatePayment']);
@@ -38,7 +38,7 @@ Route::prefix('v1')->group(function () {
         });
 
         // Seller & Admin
-        Route::middleware('role:seller,admin')->group(function () {
+        Route::middleware('role:seller')->group(function () {
             Route::get('/seller/menus', [MenuController::class, 'sellerMenus']);
             Route::post('/menus', [MenuController::class, 'store']);
             Route::put('/menus/{menu}', [MenuController::class, 'update']);
@@ -51,6 +51,7 @@ Route::prefix('v1')->group(function () {
 
             Route::get('/seller/orders', [OrderController::class, 'sellerOrders']);
             Route::patch('/orders/{order}/status', [OrderController::class, 'updateStatus']);
+            Route::post('/orders/{order}/confirm-payment', [OrderController::class, 'confirmPayment']);
         });
 
         // Admin saja
