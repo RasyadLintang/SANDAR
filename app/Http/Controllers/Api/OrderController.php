@@ -50,12 +50,25 @@ class OrderController extends Controller
                         throw new \DomainException("Stok menu '{$menu->name}' tidak mencukupi.");
                     }
 
-                    $addonIds = $item['addon_ids'] ?? [];
+                    // [ADDON] hanya add-on milik menu ini yang boleh dipilih
+                    $addonIds = array_values(array_unique($item['addon_ids'] ?? []));
                     $addons = !empty($addonIds)
-                        ? Addon::whereIn('id', $addonIds)->where('is_available', true)->get()
+                        ? Addon::whereIn('id', $addonIds)
+                            ->where('menu_id', $menu->id)
+                            ->where('is_available', true)
+                            ->get()
                         : collect();
 
+<<<<<<< HEAD
                     $unitPrice = $menu->price + $addons->sum('price');
+=======
+                    if ($addons->count() !== count($addonIds)) {
+                        throw new \Exception("Add-on tidak valid untuk menu '{$menu->name}'.");
+                    }
+
+                    $addonsPrice = $addons->sum('price');
+                    $unitPrice = $menu->price + $addonsPrice;
+>>>>>>> 847768d194ebfff1116b5f9b6a7a17b2e23bf902
                     $totalPrice += $unitPrice * $item['quantity'];
 
                     $menu->decrement('stock', $item['quantity']);

@@ -24,4 +24,10 @@ class Menu extends Model
     {
         return $this->belongsTo(User::class, 'seller_id');
     }
+
+    // [ADDON] daftar add-on milik menu ini
+    public function addons()
+    {
+        return $this->hasMany(Addon::class);
+    }
 }
