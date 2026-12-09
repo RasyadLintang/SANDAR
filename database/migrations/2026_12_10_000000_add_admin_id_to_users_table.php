@@ -5,11 +5,25 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration {
     public function up(): void {
-        Schema::table('users', function (Blueprint $t) {
-            $t->foreignId('admin_id')->nullable()->after('role')->constrained('users')->nullOnDelete();
-        });
+        if (!Schema::hasColumn('users', 'admin_id')) {
+            Schema::table('users', function (Blueprint $t) {
+                $t->unsignedBigInteger('admin_id')->nullable()->after('role');
+            });
+        }
+        try {
+            Schema::table('users', function (Blueprint $t) {
+                $t->foreign('admin_id')->references('id')->on('users')->nullOnDelete();
+            });
+        } catch (\Throwable $e) {
+            // foreign key sudah ada, lewati
+        }
     }
     public function down(): void {
-        Schema::table('users', function (Blueprint $t) { $t->dropConstrainedForeignId('admin_id'); });
+        try {
+            Schema::table('users', function (Blueprint $t) { $t->dropForeign(['admin_id']); });
+        } catch (\Throwable $e) {}
+        if (Schema::hasColumn('users', 'admin_id')) {
+            Schema::table('users', function (Blueprint $t) { $t->dropColumn('admin_id'); });
+        }
     }
 };
