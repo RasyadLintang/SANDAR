@@ -11,72 +11,46 @@ class AuthController extends Controller
 {
     public function register(Request $request)
     {
-        $validated = $request->validate([
+        $v = $request->validate([
             'name' => 'required|string|max:255',
             'email' => 'required|email|unique:users,email',
             'password' => 'required|string|min:8',
-            'role' => 'nullable|in:buyer,seller,admin',
         ]);
 
-        $user = User::create([
-            'name' => $validated['name'],
-            'email' => $validated['email'],
-            'password' => $validated['password'],
-            'role' => 'buyer',
-        ]);
-
-        if (!$user->is_active) {
-            return response()->json([
-                'message' => 'Akun Anda dinonaktifkan. Hubungi admin kantin.',
-            ], 403);
-        }
-        
-        $token = $user->createToken('sandar_auth_token')->plainTextToken;
+        // Registrasi publik hanya untuk buyer. Seller dibuat oleh admin.
+        $user = User::create($v + ['role' => 'buyer', 'is_active' => true]);
 
         return response()->json([
             'message' => 'Registrasi berhasil',
             'user' => $user,
-            'token' => $token,
+            'token' => $user->createToken('sandar_auth_token')->plainTextToken,
         ], 201);
     }
 
     public function login(Request $request)
     {
-        $validated = $request->validate([
-            'email' => 'required|email',
-            'password' => 'required|string',
-        ]);
+        $v = $request->validate(['email' => 'required|email', 'password' => 'required|string']);
+        $user = User::where('email', $v['email'])->first();
 
-        $user = User::where('email', $validated['email'])->first();
-
-        if (!$user || !Hash::check($validated['password'], $user->password)) {
-            return response()->json([
-                'message' => 'Email atau password salah',
-            ], 401);
+        if (!$user || !Hash::check($v['password'], $user->password)) {
+            return response()->json(['message' => 'Email atau password salah'], 401);
         }
-
-        $token = $user->createToken('sandar_auth_token')->plainTextToken;
+        if (!$user->is_active) {
+            return response()->json(['message' => 'Akun Anda dinonaktifkan. Hubungi admin kantin.'], 403);
+        }
 
         return response()->json([
             'message' => 'Login berhasil',
             'user' => $user,
-            'token' => $token,
+            'token' => $user->createToken('sandar_auth_token')->plainTextToken,
         ]);
     }
 
-    public function me(Request $request)
-    {
-        return response()->json([
-            'user' => $request->user(),
-        ]);
-    }
+    public function me(Request $request) { return response()->json(['user' => $request->user()]); }
 
     public function logout(Request $request)
     {
         $request->user()->currentAccessToken()->delete();
-
-        return response()->json([
-            'message' => 'Logout berhasil',
-        ]);
+        return response()->json(['message' => 'Logout berhasil']);
     }
 }

@@ -21,6 +21,7 @@ class DatabaseSeeder extends Seeder
 
         $seller = User::create([
             'name' => 'TestKantin',
+            'admin_id' => $admin->id,
             'email' => 'seller@sandar.test',
             'password' => 'password123',
             'role' => 'seller',
