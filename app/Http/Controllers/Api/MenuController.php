@@ -14,21 +14,14 @@ class MenuController extends Controller
 /** KF-02: katalog publik. Menu habis tetap tampil (ditandai) supaya pembeli tahu stoknya. */
     public function index()
     {
-<<<<<<< HEAD
         app(\App\Services\OrderService::class)->sweepExpired();
 
-        $menus = Menu::with('seller:id,name')
-            ->whereHas('seller', fn ($q) => $q->where('is_active', true))
-            ->orderByDesc('is_available')
-=======
-        // [ADDON] tiap menu membawa add-on miliknya sendiri
         $menus = Menu::with([
                 'seller:id,name',
-                'addons' => fn ($q) => $q->where('is_available', true)->orderBy('id'),
+                'addons' => fn ($q) => $q->where('is_available', true),
             ])
-            ->where('is_available', true)
-            ->where('stock', '>', 0)
->>>>>>> 847768d194ebfff1116b5f9b6a7a17b2e23bf902
+            ->whereHas('seller', fn ($q) => $q->where('is_active', true))
+            ->orderByDesc('is_available')
             ->latest()
             ->get();
 
