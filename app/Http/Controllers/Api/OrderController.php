@@ -59,16 +59,12 @@ class OrderController extends Controller
                             ->get()
                         : collect();
 
-<<<<<<< HEAD
-                    $unitPrice = $menu->price + $addons->sum('price');
-=======
                     if ($addons->count() !== count($addonIds)) {
                         throw new \Exception("Add-on tidak valid untuk menu '{$menu->name}'.");
                     }
 
                     $addonsPrice = $addons->sum('price');
                     $unitPrice = $menu->price + $addonsPrice;
->>>>>>> 847768d194ebfff1116b5f9b6a7a17b2e23bf902
                     $totalPrice += $unitPrice * $item['quantity'];
 
                     $menu->decrement('stock', $item['quantity']);

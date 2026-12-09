@@ -50,22 +50,8 @@ class MenuController extends Controller
             'price' => 'required|integer|min:0',
             'stock' => 'required|integer|min:0',
             'is_available' => 'nullable|boolean',
-<<<<<<< HEAD
-            'image_url' => 'nullable|url|max:500',
-            'prep_minutes' => 'nullable|integer|min:1|max:240',
-        ]);
-
-        $menu = Menu::create([
-            'seller_id' => $request->user()->id,
-            'name' => $validated['name'],
-            'price' => $validated['price'],
-            'stock' => $validated['stock'],
-            'is_available' => $validated['is_available'] ?? ($validated['stock'] > 0),
-            'image_url' => $validated['image_url'] ?? null,
-            'prep_minutes' => $validated['prep_minutes'] ?? 10,
-        ]);
-=======
             'image_url' => 'nullable|string',
+            'prep_minutes' => 'nullable|integer|min:1|max:240',
             // [ADDON]
             'addons' => 'nullable|array|max:20',
             'addons.*.name' => 'required|string|max:255',
@@ -80,6 +66,7 @@ class MenuController extends Controller
                 'stock' => $validated['stock'],
                 'is_available' => $validated['is_available'] ?? ($validated['stock'] > 0),
                 'image_url' => $validated['image_url'] ?? null,
+                'prep_minutes' => $validated['prep_minutes'] ?? 10,
             ]);
 
             // [ADDON]
@@ -92,7 +79,6 @@ class MenuController extends Controller
 
             return $menu;
         });
->>>>>>> 847768d194ebfff1116b5f9b6a7a17b2e23bf902
 
         return response()->json([
             'message' => 'Menu berhasil ditambahkan',
@@ -111,17 +97,13 @@ class MenuController extends Controller
             'price' => 'sometimes|integer|min:0',
             'stock' => 'sometimes|integer|min:0',
             'is_available' => 'sometimes|boolean',
-<<<<<<< HEAD
-            'image_url' => 'nullable|url|max:500',
-            'prep_minutes' => 'sometimes|integer|min:1|max:240',
-=======
             'image_url' => 'nullable|string',
+            'prep_minutes' => 'sometimes|integer|min:1|max:240',
             // [ADDON] kalau key "addons" tidak dikirim (mis. toggle tersedia), add-on tidak disentuh
             'addons' => 'sometimes|array|max:20',
             'addons.*.id' => 'nullable|integer',
             'addons.*.name' => 'required|string|max:255',
             'addons.*.price' => 'required|integer|min:0',
->>>>>>> 847768d194ebfff1116b5f9b6a7a17b2e23bf902
         ]);
 
         DB::transaction(function () use ($menu, $validated) {
