@@ -22,7 +22,7 @@ class Order extends Model
     /** Perpindahan status yang boleh dilakukan penjual */
     public const TRANSISI = [
         self::KONFIRMASI => [self::MENUNGGU, self::DIBATALKAN],
-        self::MENUNGGU => [self::DIBATALKAN],
+        self::MENUNGGU => [],
         self::DIBAYAR => [self::DITERIMA, self::DIBATALKAN],
         self::DITERIMA => [self::DIPROSES],
         self::DIPROSES => [self::SIAP],
