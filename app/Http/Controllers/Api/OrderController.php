@@ -214,6 +214,17 @@ class OrderController extends Controller
             return response()->json(['message' => 'Pesanan ini bukan milik kantin Anda'], 403);
         }
 
+        $tunai = 0;
+        if ($order->payment_method === 'Gabungan') {
+            $v = $request->validate(['cash_amount' => 'required|integer|min:1|lt:' . (int) $order->total_price]);
+            $tunai = (int) $v['cash_amount'];
+        }
+        if ($order->status === Order::MENUNGGU) {
+            $total = (int) $order->total_price;
+            $tunaiFix = match ($order->payment_method) { 'Cash' => $total, 'QRIS' => 0, default => $tunai };
+            $order->update(['cash_amount' => $tunaiFix, 'qris_amount' => $total - $tunaiFix]);
+        }
+
         if (!$this->orders->markPaid($order)) {
             return response()->json(['message' => 'Pesanan sudah dibayar atau dibatalkan'], 422);
         }

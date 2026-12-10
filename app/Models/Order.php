@@ -27,7 +27,7 @@ class Order extends Model
         self::SIAP => [self::DIAMBIL, self::DIBATALKAN],
     ];
 
-    public const METODE_BAYAR = ['QRIS', 'E-Wallet', 'Mobile Banking'];
+    public const METODE_BAYAR = ['Cash', 'QRIS', 'Gabungan'];
 
     protected $fillable = [
         'user_id',
@@ -37,6 +37,8 @@ class Order extends Model
         'status',
         'payment_method',
         'payment_reference',
+        'cash_amount',
+        'qris_amount',
         'paid_at',
         'verification_code',
     ];
