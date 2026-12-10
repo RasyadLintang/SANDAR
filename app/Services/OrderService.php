@@ -31,6 +31,8 @@ class OrderService
 
                 $fresh->update([
                     'status' => Order::DIBAYAR,
+                    'cash_amount' => 0,
+                    'qris_amount' => $fresh->total_price,
                     'paid_at' => now(),
                     'queue_number' => 'SDR-' . str_pad((string) $urutan, 3, '0', STR_PAD_LEFT),
                     'verification_code' => str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT),

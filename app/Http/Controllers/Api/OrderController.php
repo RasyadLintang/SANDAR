@@ -98,15 +98,14 @@ class OrderController extends Controller
                     OrderItem::create($itemData);
                 }
 
-                $this->orders->markPaid($order);
-                return $order->fresh()->load('items.menu');
+                return $order->load('items.menu');
             });
         } catch (\DomainException $e) {
             return response()->json(['message' => $e->getMessage()], 409);
         }
 
         return response()->json([
-            'message' => 'Pesanan dikirim ke penjual. Bayar di kantin dan tunjukkan kode verifikasi.',
+            'message' => 'Pesanan dibuat. Silakan selesaikan pembayaran.',
             'order' => $order,
         ], 201);
     }

@@ -16,7 +16,7 @@ class Order extends Model
     public const DIBATALKAN = 'Dibatalkan';
 
     /** Status yang tampil di dashboard penjual: menunggu konfirmasi bayar + pesanan berjalan */
-    public const AKTIF = [self::MENUNGGU, self::DIBAYAR, self::DITERIMA, self::DIPROSES, self::SIAP];
+    public const AKTIF = [self::DIBAYAR, self::DITERIMA, self::DIPROSES, self::SIAP];
 
     /** Perpindahan status yang boleh dilakukan penjual */
     public const TRANSISI = [
