@@ -267,6 +267,26 @@ class OrderController extends Controller
     }
 
     /** KF-07, KF-08, KF-09: ubah status. 403 bukan penjual, 404 tidak ada, 422 urutan salah. */
+    public function sellerHistory(Request $request)
+    {
+        $uid = $request->user()->id;
+        $base = fn () => Order::whereHas('items.menu', fn ($m) => $m->where('seller_id', $uid))
+            ->where('status', Order::DIAMBIL);
+        $ringkas = fn ($q) => [
+            'orders' => $q->count(),
+            'revenue' => (int) $q->sum('total_price'),
+            'cash' => (int) $q->sum('cash_amount'),
+            'qris' => (int) $q->sum('qris_amount'),
+        ];
+
+        return response()->json([
+            'today' => $ringkas($base()->whereBetween('updated_at', [now()->startOfDay(), now()->endOfDay()])),
+            'month' => $ringkas($base()->whereBetween('updated_at', [now()->startOfMonth(), now()->endOfMonth()])),
+            'total' => $ringkas($base()),
+            'orders' => $base()->with(['items.menu', 'user:id,name'])->orderByDesc('updated_at')->limit(100)->get(),
+        ]);
+    }
+
     public function updateStatus(Request $request, Order $order)
     {
         $validated = $request->validate([
@@ -275,6 +295,7 @@ class OrderController extends Controller
             ]),
             'verification_code' => 'nullable|string|size:6',
             'cash_amount' => 'nullable|integer|min:1',
+            'qris_amount' => 'nullable|integer|min:1',
         ]);
 
         $user = $request->user();
@@ -305,13 +326,14 @@ class OrderController extends Controller
             $m = $order->payment_method;
             if ($m === 'Gabungan') {
                 $tunai = (int) ($validated['cash_amount'] ?? 0);
-                if ($tunai < 1 || $tunai >= $total) {
-                    return response()->json(['message' => 'Isi nominal tunai (lebih dari 0 dan kurang dari total).'], 422);
+                $qr = (int) ($validated['qris_amount'] ?? 0);
+                if ($tunai < 1 || $qr < 1 || $tunai + $qr !== $total) {
+                    return response()->json(['message' => 'Nominal tunai + QRIS harus sama dengan total, keduanya lebih dari 0.'], 422);
                 }
             } else {
                 $tunai = $m === 'Cash' ? $total : 0;
             }
-            $order->update(['cash_amount' => $tunai, 'qris_amount' => $total - $tunai]);
+            $order->update(['cash_amount' => $tunai, 'qris_amount' => $m === 'Gabungan' ? $qr : $total - $tunai]);
         }
 
         if ($baru === Order::DIBATALKAN) {

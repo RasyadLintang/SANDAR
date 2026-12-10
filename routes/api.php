@@ -50,6 +50,7 @@ Route::prefix('v1')->group(function () {
             Route::delete('/addons/{addon}', [AddonController::class, 'destroy']);
 
             Route::get('/seller/orders', [OrderController::class, 'sellerOrders']);
+            Route::get('/seller/history', [OrderController::class, 'sellerHistory']);
             Route::patch('/orders/{order}/status', [OrderController::class, 'updateStatus']);
             Route::post('/orders/{order}/confirm-payment', [OrderController::class, 'confirmPayment']);
         });
