@@ -17,7 +17,7 @@ class CancelExpiredOrders extends Command
         $batas = now()->subMinutes(config('sandar.payment_timeout_minutes'));
 
         $kedaluwarsa = Order::where('status', Order::MENUNGGU)
-            ->where('created_at', '<=', $batas)
+            ->whereRaw('COALESCE(accepted_at, created_at) <= ?', [$batas])
             ->get();
 
         $jumlah = 0;

@@ -23,6 +23,7 @@ class OrderController extends Controller
         $validated = $request->validate([
             'pickup_time' => 'required|date_format:H:i',
             'payment_method' => 'required|in:' . implode(',', Order::METODE_BAYAR),
+            'note' => 'nullable|string|max:255',
             'items' => 'required|array|min:1',
             'items.*.menu_id' => 'required|exists:menus,id',
             'items.*.quantity' => 'required|integer|min:1',
@@ -108,7 +109,8 @@ class OrderController extends Controller
                     'user_id' => $request->user()->id,
                     'pickup_time' => $validated['pickup_time'],
                     'total_price' => $totalPrice,
-                    'status' => Order::MENUNGGU,
+                    'status' => Order::KONFIRMASI,
+                    'note' => $validated['note'] ?? null,
                     'payment_method' => $validated['payment_method'],
                 ]);
 
@@ -124,7 +126,7 @@ class OrderController extends Controller
         }
 
         return response()->json([
-            'message' => 'Pesanan dibuat. Silakan selesaikan pembayaran.',
+            'message' => 'Pesanan dikirim ke penjual. Tunggu konfirmasi.',
             'order' => $order,
         ], 201);
     }
@@ -140,7 +142,7 @@ class OrderController extends Controller
             return response()->json(['message' => 'Pesanan sudah dibayar atau dibatalkan'], 422);
         }
 
-        $batas = $order->created_at->copy()->addMinutes(config('sandar.payment_timeout_minutes'));
+        $batas = ($order->accepted_at ?? $order->created_at)->copy()->addMinutes(config('sandar.payment_timeout_minutes'));
         if ($batas->isPast()) {
             $this->orders->cancel($order, 'Batas waktu pembayaran habis.');
 
@@ -309,7 +311,7 @@ class OrderController extends Controller
     {
         $validated = $request->validate([
             'status' => 'required|in:' . implode(',', [
-                Order::DITERIMA, Order::DIPROSES, Order::SIAP, Order::DIAMBIL, Order::DIBATALKAN,
+                Order::MENUNGGU, Order::DITERIMA, Order::DIPROSES, Order::SIAP, Order::DIAMBIL, Order::DIBATALKAN,
             ]),
             'verification_code' => 'nullable|string|size:6',
             'cash_amount' => 'nullable|integer|min:1',
@@ -355,9 +357,12 @@ class OrderController extends Controller
         }
 
         if ($baru === Order::DIBATALKAN) {
-            $this->orders->cancel($order, 'Pesanan dibatalkan oleh penjual.');
+            $this->orders->cancel($order, 'Pesanan ditolak oleh penjual.');
         } else {
-            $order->update(['status' => $baru]);
+            $order->update(['status' => $baru] + ($baru === Order::MENUNGGU ? ['accepted_at' => now()] : []));
+            if ($baru === Order::MENUNGGU) {
+                $this->orders->notify($order, 'Pesanan diterima penjual', 'Silakan bayar via QRIS dalam ' . config('sandar.payment_timeout_minutes') . ' menit.');
+            }
 
             if ($baru === Order::SIAP) {
                 $this->orders->notify($order, 'Pesanan siap diambil', "Pesanan {$order->queue_number} sudah siap diambil.");

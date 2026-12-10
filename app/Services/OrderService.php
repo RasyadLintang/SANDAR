@@ -30,7 +30,7 @@ class OrderService
                     ->count() + 1;
 
                 $fresh->update([
-                    'status' => Order::DIBAYAR,
+                    'status' => Order::DIPROSES,
                     'cash_amount' => 0,
                     'qris_amount' => $fresh->total_price,
                     'paid_at' => now(),
@@ -38,7 +38,7 @@ class OrderService
                     'verification_code' => str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT),
                 ]);
 
-                $this->notify($fresh, 'Pesanan dikirim ke penjual', "Nomor antrean kamu {$fresh->queue_number}.");
+                $this->notify($fresh, 'Pembayaran berhasil', "Kode verifikasi pengambilan: {$fresh->verification_code}. Antrean {$fresh->queue_number}.");
 
                 return true;
             });
@@ -83,7 +83,7 @@ class OrderService
         $batas = now()->subMinutes(config('sandar.payment_timeout_minutes'));
 
         Order::where('status', Order::MENUNGGU)
-            ->where('created_at', '<=', $batas)
+            ->whereRaw('COALESCE(accepted_at, created_at) <= ?', [$batas])
             ->get()
             ->each(fn ($o) => $this->cancel($o, 'Batas waktu pembayaran habis.'));
     }
