@@ -89,7 +89,7 @@ class AdminController extends Controller
         $orders = Order::with(['items' => fn ($q) => $q->whereHas('menu', $milik), 'items.menu'])
             ->whereHas('items.menu', $milik)
             ->whereBetween('paid_at', [$awal, $akhir])
-            ->where('status', '!=', Order::DIBATALKAN)
+            ->where('status', Order::DIAMBIL)
             ->get();
 
         $perMenu = [];

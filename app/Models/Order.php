@@ -8,7 +8,7 @@ class Order extends Model
 {
     // Alur status: Menunggu Pembayaran -> Dibayar -> Diterima -> Diproses -> Siap Diambil -> Diambil
     public const MENUNGGU = 'Menunggu Pembayaran';
-    public const DIBAYAR = 'Dibayar';
+    public const DIBAYAR = 'Pesanan Masuk';
     public const DITERIMA = 'Diterima';
     public const DIPROSES = 'Diproses';
     public const SIAP = 'Siap Diambil';
@@ -22,9 +22,9 @@ class Order extends Model
     public const TRANSISI = [
         self::MENUNGGU => [self::DIBATALKAN],
         self::DIBAYAR => [self::DITERIMA, self::DIBATALKAN],
-        self::DITERIMA => [self::DIPROSES, self::DIBATALKAN],
-        self::DIPROSES => [self::SIAP, self::DIBATALKAN],
-        self::SIAP => [self::DIAMBIL, self::DIBATALKAN],
+        self::DITERIMA => [self::DIPROSES],
+        self::DIPROSES => [self::SIAP],
+        self::SIAP => [self::DIAMBIL],
     ];
 
     public const METODE_BAYAR = ['Cash', 'QRIS', 'Gabungan'];

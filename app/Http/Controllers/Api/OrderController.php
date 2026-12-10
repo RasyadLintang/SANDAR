@@ -274,6 +274,7 @@ class OrderController extends Controller
                 Order::DITERIMA, Order::DIPROSES, Order::SIAP, Order::DIAMBIL, Order::DIBATALKAN,
             ]),
             'verification_code' => 'nullable|string|size:6',
+            'cash_amount' => 'nullable|integer|min:1',
         ]);
 
         $user = $request->user();
@@ -297,6 +298,20 @@ class OrderController extends Controller
         if ($baru === Order::DIAMBIL && $user->role !== 'admin'
             && ($validated['verification_code'] ?? null) !== $order->verification_code) {
             return response()->json(['message' => 'Kode verifikasi 6 digit tidak valid'], 422);
+        }
+
+        if ($baru === Order::DIAMBIL) {
+            $total = (int) $order->total_price;
+            $m = $order->payment_method;
+            if ($m === 'Gabungan') {
+                $tunai = (int) ($validated['cash_amount'] ?? 0);
+                if ($tunai < 1 || $tunai >= $total) {
+                    return response()->json(['message' => 'Isi nominal tunai (lebih dari 0 dan kurang dari total).'], 422);
+                }
+            } else {
+                $tunai = $m === 'Cash' ? $total : 0;
+            }
+            $order->update(['cash_amount' => $tunai, 'qris_amount' => $total - $tunai]);
         }
 
         if ($baru === Order::DIBATALKAN) {
