@@ -40,6 +40,7 @@ Route::prefix('v1')->group(function () {
         // Seller & Admin
         Route::middleware('role:seller')->group(function () {
             Route::get('/seller/menus', [MenuController::class, 'sellerMenus']);
+            Route::put('/seller/hours', [MenuController::class, 'updateHours']);
             Route::post('/menus', [MenuController::class, 'store']);
             Route::put('/menus/{menu}', [MenuController::class, 'update']);
             Route::patch('/menus/{menu}/availability', [MenuController::class, 'updateAvailability']);

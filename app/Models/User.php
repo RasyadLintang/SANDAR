@@ -10,7 +10,7 @@ class User extends Authenticatable
 {
     use HasApiTokens, Notifiable;
 
-    protected $fillable = ['name', 'email', 'password', 'role', 'is_active', 'admin_id'];
+    protected $fillable = ['name', 'email', 'password', 'role', 'is_active', 'admin_id', 'open_time', 'close_time', 'last_order_time', 'is_open'];
 
     protected $hidden = ['password', 'remember_token'];
 
@@ -20,6 +20,6 @@ class User extends Authenticatable
 
     protected function casts(): array
     {
-        return ['password' => 'hashed', 'is_active' => 'boolean'];
+        return ['password' => 'hashed', 'is_active' => 'boolean', 'is_open' => 'boolean'];
     }
 }

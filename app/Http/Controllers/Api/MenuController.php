@@ -17,7 +17,7 @@ class MenuController extends Controller
         app(\App\Services\OrderService::class)->sweepExpired();
 
         $menus = Menu::with([
-                'seller:id,name',
+                'seller:id,name,open_time,close_time,last_order_time,is_open',
                 'addons' => fn ($q) => $q->where('is_available', true),
             ])
             ->whereHas('seller', fn ($q) => $q->where('is_active', true))
@@ -27,6 +27,30 @@ class MenuController extends Controller
 
         return response()->json([
             'menus' => $menus,
+        ]);
+    }
+
+    /** Penjual mengatur jam buka, jam tutup, pesanan terakhir, dan buka/tutup manual. */
+    public function updateHours(Request $request)
+    {
+        $v = $request->validate([
+            'open_time' => 'required|date_format:H:i',
+            'close_time' => 'required|date_format:H:i',
+            'last_order_time' => 'required|date_format:H:i',
+            'is_open' => 'required|boolean',
+        ]);
+
+        if ($v['open_time'] >= $v['last_order_time'] || $v['last_order_time'] > $v['close_time']) {
+            return response()->json([
+                'message' => 'Urutan jam salah: jam buka harus sebelum pesanan terakhir, dan pesanan terakhir tidak boleh melewati jam tutup.',
+            ], 422);
+        }
+
+        $request->user()->update($v);
+
+        return response()->json([
+            'message' => 'Jam operasional disimpan',
+            'user' => $request->user()->fresh(),
         ]);
     }
 

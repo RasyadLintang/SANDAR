@@ -38,6 +38,25 @@ class OrderController extends Controller
             ], 422);
         }
 
+        // Jam operasional diatur masing-masing penjual (default 07:00-18:00, pesanan terakhir 17:30)
+        $penjual = \App\Models\User::find($idKantin->first());
+        $buka = $penjual->open_time ?: config('sandar.open_time');
+        $tutup = $penjual->close_time ?: config('sandar.close_time');
+        $terakhir = $penjual->last_order_time ?: config('sandar.last_order_time');
+        $sekarang = now(config('sandar.timezone'))->format('H:i');
+        if ($penjual->is_open === false) {
+            return response()->json(['message' => "Kantin {$penjual->name} sedang tutup."], 422);
+        }
+        if ($sekarang < $buka) {
+            return response()->json(['message' => "Kantin {$penjual->name} belum buka. Jam kerja {$buka}-{$tutup} WIB."], 422);
+        }
+        if ($sekarang > $terakhir) {
+            return response()->json(['message' => "Pemesanan ditutup. Pesanan terakhir jam {$terakhir} WIB."], 422);
+        }
+        if ($validated['pickup_time'] < $buka || $validated['pickup_time'] > $tutup) {
+            return response()->json(['message' => "Jam pengambilan harus antara {$buka} dan {$tutup} WIB."], 422);
+        }
+
         try {
             $order = DB::transaction(function () use ($request, $validated) {
                 $totalPrice = 0;
